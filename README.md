@@ -1,4 +1,4 @@
-![AstrBot osu! 小薄绿](banner.png)
+![AstrBot osu! 小薄绿](mint-osu-banner.png)
 
 # osu! 小薄绿
 
