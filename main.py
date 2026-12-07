@@ -31,6 +31,10 @@ from .song_guess import (
 )
 
 SONG_GUESS_HELP = "群内猜歌：猜歌 [:模式]、谱面猜歌 [:模式]、猜歌提示、作答 歌名、取消猜歌、猜歌榜 [上周]"
+BEATMAPSET_LINK = re.compile(
+    r"(?i:https?://osu\.ppy\.sh)/beatmapsets/(?P<set_id>[1-9][0-9]*)/?"
+    r"(?:\?[^\s#]*)?(?:#osu/(?P<difficulty_id>[1-9][0-9]*))?"
+)
 
 HELP = """osu! 小薄绿 命令：
 oa：自己的名片；oa @用户：单人名片；oa 用户名列表：ZIP，空格用户名加引号
@@ -61,6 +65,7 @@ preview 谱面ID [-m HD,DT] [-f png]：默认 GIF 预览
 bpm 谱面ID：BPM 时间轴
 cover 谱面ID：谱面封面
 beatmapset 谱面集ID：谱面集信息
+单独发送 osu! 官网谱面集链接可查看谱面集，带 #osu/难度ID 时查看该难度。
 mp 比赛ID或链接 [-p 2] [-t team-vs] [--trim 2,1]：比赛历史
 rating 比赛ID或链接 [-a bathbot] [-p 2] [-t team-vs] [--trim 2,1]：比赛评分
 省略 -p 或用 -p 0 输出完整长图，使用 -p 1 等正数分页
@@ -172,12 +177,37 @@ def normalized_command(event: AstrMessageEvent, config, framework_config) -> str
     return text if COMMAND_PATTERN.match(text) else None
 
 
+def message_command(event: AstrMessageEvent, config, framework_config) -> str | None:
+    explicit = normalized_command(event, config, framework_config)
+    if explicit is not None:
+        return explicit
+
+    self_id = str(event.get_self_id())
+    if str(event.get_sender_id()) == self_id:
+        return None
+
+    link = BEATMAPSET_LINK.fullmatch(command_text(event))
+    if link is None:
+        return None
+    for component in event.get_messages():
+        if isinstance(component, Plain):
+            continue
+        if isinstance(component, At) and str(component.qq) == self_id:
+            continue
+        return None
+
+    difficulty_id = link["difficulty_id"]
+    if difficulty_id is not None:
+        return f"beatmap {difficulty_id}"
+    return f"beatmapset {link['set_id']}"
+
+
 class MintCommandFilter(filter.CustomFilter):
     def filter(self, event: AstrMessageEvent, cfg: AstrBotConfig) -> bool:
         metadata = star_map.get(__name__)
         plugin = metadata.star_cls if metadata else None
         config = plugin.config if plugin is not None else {}
-        text = normalized_command(event, config, cfg)
+        text = message_command(event, config, cfg)
         event.set_extra("mint_osu_command_text", text)
         return text is not None
 
@@ -352,7 +382,7 @@ class MintOsuPlugin(Star):
             text = event.get_extra("mint_osu_command_text")
             if text is None:
                 framework_config = self.context.get_config(event.unified_msg_origin) if hasattr(self.context, "get_config") else {}
-                text = normalized_command(event, self.config, framework_config)
+                text = message_command(event, self.config, framework_config)
             if text is None:
                 return
             matched = COMMAND_PATTERN.match(text)

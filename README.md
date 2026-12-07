@@ -104,6 +104,8 @@ MintAPI 需支持以下接口或参数；升级插件时请同时核对服务端
 | `/previewv 谱面ID [-m HD,DT] [-s preview] [-d 30]` | 生成 MP4，起点为 `preview` 或非负秒数，时长大于 0 且不超过 60 秒，文件上限 80 MiB |
 | `/bpm 谱面ID` · `/cover 谱面ID` | 查看 BPM 时间轴或谱面封面 |
 
+单独发送 `https://osu.ppy.sh/beatmapsets/123` 会返回谱面集卡片。发送 `https://osu.ppy.sh/beatmapsets/123#osu/456` 会返回难度 456 的谱面卡片。也可以在发链接时 @机器人。
+
 `/search Blue Zenith -p 2:0` 查看当前批次的第二张图。翻到下一批时使用回复提供的游标，例如 `/search Blue Zenith -p 1 -c 游标:0`，并保留原关键词与模式。
 
 谱面工具无需绑定。生成预览较慢时可提高请求超时，动图和视频的发送能力取决于平台。

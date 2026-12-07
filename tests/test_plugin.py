@@ -50,6 +50,24 @@ def event_for(parts, adapter="aiocqhttp", raw=None, wake=False, group=True):
 
 
 class PrefixTests(unittest.TestCase):
+    def test_beatmap_links_require_a_standalone_official_url(self):
+        link = "https://osu.ppy.sh/beatmapsets/123"
+        for parts in [
+            [Plain(f"看一下 {link}")],
+            [Plain(f"{link} {link}#osu/456")],
+            [Plain(link), At(qq="200")],
+            [Plain(f"{link}/discussion")],
+            [Plain(f"{link}#osu/0")],
+            [Plain(f"{link}#osu")],
+            [Plain("https://osu.ppy.sh.example.com/beatmapsets/123")],
+            [Plain("https://osu.ppy.sh@example.com/beatmapsets/123")],
+        ]:
+            with self.subTest(parts=parts):
+                self.assertFalse(main.MintCommandFilter().filter(event_for(parts), {}))
+        event = event_for([Plain(link)])
+        event.message_obj.sender.user_id = event.get_self_id()
+        self.assertFalse(main.MintCommandFilter().filter(event, {}))
+
     def test_all_commands_accept_each_prefix_without_changing_arguments(self):
         commands = arguments.COMMAND_PATTERN.pattern.split("(", 1)[1].split(")", 1)[0].split("|")
         for name in commands:
@@ -340,6 +358,24 @@ class ParsingTests(unittest.TestCase):
 
 
 class HttpTests(unittest.IsolatedAsyncioTestCase):
+    async def test_beatmap_links_send_the_correct_card(self):
+        plugin = main.MintOsuPlugin(SimpleNamespace(), {})
+        plugin._client = self.client
+        link = "https://osu.ppy.sh/beatmapsets/123"
+        for parts, path, parameter, value in [
+            ([Plain(link)], "/beatmap/beatmapset", "beatmapset_id", "123"),
+            ([Plain(link + "#osu/456")], "/beatmap/beatmap", "beatmap_id", "456"),
+            ([At(qq="999"), Plain(link + "?x=1#osu/456")], "/beatmap/beatmap", "beatmap_id", "456"),
+        ]:
+            with self.subTest(parts=parts):
+                event = event_for(parts)
+                self.assertTrue(main.MintCommandFilter().filter(event, {}))
+                results = [result async for result in plugin.handle_command(event)]
+                self.assertEqual(len(results), 1)
+                self.assertIsInstance(results[0].chain[0], Image)
+                self.assertEqual(self.requests[-1][1], path)
+                self.assertEqual(self.requests[-1][2][parameter], value)
+
     async def test_match_queries_and_page_headers_use_image_chain(self):
         plugin = main.MintOsuPlugin(SimpleNamespace(), {})
         plugin._client = self.client
