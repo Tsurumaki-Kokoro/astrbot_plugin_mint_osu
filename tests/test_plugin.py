@@ -543,6 +543,46 @@ class HttpTests(unittest.IsolatedAsyncioTestCase):
             await self.client.request(request)
         self.assertEqual(caught.exception.status, 403)
 
+    async def test_list_selection_and_reply_receipts(self):
+        from astrbot.api.message_components import Reply
+        from unittest.mock import AsyncMock
+        plugin = main.MintOsuPlugin(SimpleNamespace(), {})
+        plugin._client = self.client
+        maps = plugin._maps
+        for adapter, attr, method, receipt in [
+            ("aiocqhttp", "bot", "send_group_msg", {"message_id": 321}),
+            ("telegram", "client", "send_photo", SimpleNamespace(message_id=321)),
+        ]:
+            self.extra_headers = {"X-Beatmap-Rows": "3:123:45:2,4:234:56:3"}
+            event = event_for([Plain("/bp 3-4")], adapter=adapter)
+            event.message_obj.message_id = "111"
+            client = SimpleNamespace(**{method: AsyncMock(return_value=receipt)})
+            setattr(event, attr, client)
+            gen = plugin.handle_command(event)
+            result = await anext(gen)
+            self.assertIsInstance(result.chain[0], Image)
+            self.assertIs(await getattr(getattr(event, attr), method)(), receipt)
+            await gen.aclose()
+            self.assertIs(getattr(event, attr), client)
+            self.assertEqual(maps.parse(event, "s #4", [])[0].mode, 3)
+            self.assertEqual(maps.parse(event, "m #3", [])[0].beatmap_id, 123)
+            self.extra_headers = {"X-Beatmap-Rows": "3::99:"}
+            results = [r async for r in plugin.handle_command(event_for([Plain("/search foo")], adapter))]
+            self.assertEqual(maps.parse(event, "a #3", [])[0].beatmap_id, 99)
+            with self.assertRaises(ValueError):
+                maps.parse(event, "m #3", [])
+            for mid in [111, 321]:
+                quoted = event_for([Reply(id=mid), Plain("/a #3")], adapter)
+                self.assertEqual(maps.parse(quoted, "a #3", [])[0].beatmap_id, 45)
+                self.assertEqual(maps.parse(quoted, "m 678", [])[0].beatmap_id, 678)
+                with self.assertRaises(ValueError):
+                    maps.parse(quoted, "m", [])
+                quoted.message_obj.self_id = "10001"
+                with self.assertRaises(ValueError):
+                    maps.parse(quoted, "a #3", [])
+            with self.assertRaises(ValueError):
+                maps.parse(event, "m #9", [])
+
     async def test_map_context(self):
         from unittest.mock import patch
         plugin = main.MintOsuPlugin(SimpleNamespace(), {})
@@ -565,10 +605,14 @@ class HttpTests(unittest.IsolatedAsyncioTestCase):
         other = event_for([Plain("/m")])
         other.message_obj.sender.user_id = "101"
         self.assertEqual(maps.lookup(other).bid, 456)
+        with patch.object(other, "get_group_id", return_value="other-group"):
+            self.assertIsNone(maps.lookup(other))
+        self.assertIsNone(maps.lookup(event_for([Plain("/m")], group=False)))
         plugin.config["beatmap_context_group"] = False
         self.assertIsNone(maps.lookup(other))
         with patch(main.BeatmapContext.__module__ + ".monotonic", return_value=float("inf")):
             self.assertIsNone(maps.lookup(event))
+        maps.remember(event, importlib.import_module(package + ".beatmap_context").Map(456, 123))
         plugin.config["beatmap_context_enabled"] = False
         with self.assertRaises(ValueError):
             maps.parse(event, "m", [])

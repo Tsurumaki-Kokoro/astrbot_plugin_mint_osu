@@ -466,7 +466,7 @@ class MintOsuPlugin(Star):
                 result = await group_ranking(self._client, command, caller, event)
             else:
                 result = await self._client.request(build_request(command, caller, theme))
-            self._maps.record(event, command, result, inherited)
+            context = self._maps.record(event, command, result, inherited)
             if command.name == "previewv":
                 path = save_attachment(event, result, ".mp4")
                 yield event.chain_result([Video.fromFileSystem(path)])
@@ -497,7 +497,8 @@ class MintOsuPlugin(Star):
                     if cursor:
                         notice += f"\n下一批保留关键词与模式，使用 -p 1 -c {cursor}"
                     chain.append(Plain(notice))
-                yield event.chain_result(chain)
+                with self._maps.track(event, context):
+                    yield event.chain_result(chain)
             else:
                 message = {"bind": "绑定成功。可使用 statme 查询资料卡。", "unbind": "已解除绑定。", "mode": "默认模式已更新。"}[command.name]
                 yield event.plain_result(message)

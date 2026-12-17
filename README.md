@@ -53,7 +53,11 @@ MintAPI 需支持以下接口或参数；升级插件时请同时核对服务端
 - `/score @用户`、`/scorehistory`、`/compare @用户` 还会沿用已知模式，可用 `:3` 等后缀覆盖。
 - `/sound`、`/beatmapset` 使用谱面集 ID。只有谱面集链接时无法推断具体难度。
 
-手动 ID 优先，其次使用当前会话个人记录（`beatmap_context_personal_seconds` 默认 600 秒），再使用群友记录（`beatmap_context_group_seconds` 默认 180 秒，可关闭 `beatmap_context_group`）。缓存重启清空。关闭总开关后需手动输入 ID。
+列表使用图片上的序号，例如 `/bp 3-10` 后发送 `/beatmap #3` 或 `/preview #4 -m DT`。搜索结果只有谱面集 ID，可发送 `/sound #2` 或 `/beatmapset #2`。列表单独保存，不覆盖最近单图。代理需保留 `X-Beatmap-Rows`。
+
+引用查询（`beatmap_context_reply` 默认开启）支持引用原查询消息。OneBot 和 Telegram 在发送图片返回消息 ID 时还支持直接引用机器人图片。引用记录按个人记忆时间保留，限同一会话。引用失效时请手动指定 ID。
+
+手动 ID 优先，其次使用引用记录、当前会话个人记录（`beatmap_context_personal_seconds` 默认 600 秒），再使用群友记录（`beatmap_context_group_seconds` 默认 180 秒，可关闭 `beatmap_context_group`）。缓存重启清空。关闭总开关后需手动输入 ID。
 
 **yumubot别名系统** 默认开启，别名不区分大小写，参数沿用 Mint 语法。以下别名需手动输入，不占用 QQ 指令面板。
 

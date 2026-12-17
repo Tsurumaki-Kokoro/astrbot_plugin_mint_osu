@@ -48,7 +48,7 @@ class MintClient:
                 if response.status != 200:
                     raise MintAPIError(response.status, data.decode("utf-8", errors="replace"), response.headers.get("Retry-After"))
                 keys = ("X-Page", "X-Page-Count", "X-Total", "X-Next-Cursor",
-                        "X-Beatmap-Id", "X-Beatmapset-Id", "X-Game-Mode")
+                        "X-Beatmap-Id", "X-Beatmapset-Id", "X-Game-Mode", "X-Beatmap-Rows")
                 headers = {key: response.headers[key] for key in keys if key in response.headers}
                 if request.video:
                     if response.content_type != "video/mp4" or data[4:8] != b"ftyp":
