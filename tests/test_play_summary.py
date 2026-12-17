@@ -123,6 +123,20 @@ class PlaySummaryTests(unittest.IsolatedAsyncioTestCase):
             self.assertIn(instructions, prompt)
             self.assertNotIn("称呼玩家为队长", prompt)
 
+    async def test_length_independent_of_style_and_analysis_projection(self):
+        self.data["analysis"] = {"findings": [{"kind": "retry", "evidence": "多次未刷新"}],
+                                 "practice": {"runs": [{"map": 1, "bestAcc": {"acc": 98, "end": "private"}}]}}
+        for length, target in summary.LENGTHS.items():
+            self.config["summary_length"] = length
+            result = await self.send("!week")
+            args = self.context.llm_generate.await_args.kwargs
+            self.assertIn(target[1], args["system_prompt"])
+            self.assertIn(summary.STYLES["教练模式"], args["system_prompt"])
+            self.assertIn("多次未刷新", args["prompt"])
+            self.assertNotIn("private", args["prompt"])
+            self.assertNotIn("通过判定", result)
+        self.assertEqual(self.context.llm_generate.await_count, 3)
+
     async def test_all_modes_and_limits(self):
         self.config["summary_daily_limit"] = 4
         for mode in range(4):

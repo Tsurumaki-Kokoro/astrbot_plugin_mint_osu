@@ -24,7 +24,7 @@ def build_request(command: Command, caller: Identity, theme: str) -> Request:
                   "period": "today" if name == "today" else "last7days"}
         if command.mode is not None:
             params["game_mode"] = command.mode
-        return Request("GET", "/user_info/play_summary", params, image=False)
+        return Request("GET", "/user_info/play_summary", params, image=False, json_limit=256 * 1024)
     if name == "weekly":
         params = {"platform": caller.platform, "platform_uid": command.target_uid or caller.uid}
         if command.mode is not None:
