@@ -37,6 +37,17 @@ class UsageStats:
             );
             CREATE INDEX IF NOT EXISTS judgment_history_time ON judgment_history(timestamp);
         """)
+        # Upgrade existing dashboards in place. Historical calls were all song guesses.
+        with self.db:
+            for table, column, spec in (
+                ("commands", "api_ms", "INTEGER"),
+                ("judgments", "purpose", "TEXT NOT NULL DEFAULT 'guess'"),
+                ("judgment_history", "purpose", "TEXT NOT NULL DEFAULT 'guess'"),
+                ("judgment_history", "duration_total", "INTEGER"),
+                ("judgment_history", "duration_count", "INTEGER"),
+            ):
+                if column not in {r["name"] for r in self.db.execute(f"PRAGMA table_info({table})")}:
+                    self.db.execute(f"ALTER TABLE {table} ADD COLUMN {column} {spec}")
         self.prune()
 
     def close(self):
@@ -50,30 +61,31 @@ class UsageStats:
                 """INSERT INTO judgment_history
                    SELECT timestamp / 3600 * 3600, platform, group_id, provider, model,
                           currency, result, settled, amount, count(*), sum(input_other),
-                          sum(input_cached), sum(output), count(output)
-                   FROM judgments WHERE timestamp <= ? GROUP BY 1, 2, 3, 4, 5, 6, 7, 8, 9""",
+                          sum(input_cached), sum(output), count(output),
+                          purpose, sum(duration_ms), count(duration_ms)
+                   FROM judgments WHERE timestamp <= ? GROUP BY 1, 2, 3, 4, 5, 6, 7, 8, 9, purpose""",
                 (cutoff,),
             )
             self.db.execute("DELETE FROM judgments WHERE timestamp <= ?", (cutoff,))
             self.db.execute("DELETE FROM judgment_history WHERE timestamp < ?", (now - 31 * DAY,))
             self.db.execute("DELETE FROM commands WHERE timestamp < ?", (now - 31 * DAY,))
 
-    def command(self, timestamp, platform, group_id, command, result, duration_ms):
+    def command(self, timestamp, platform, group_id, command, result, duration_ms, api_ms=None):
         with self.db:
-            self.db.execute("INSERT INTO commands VALUES (?, ?, ?, ?, ?, ?)",
-                            (int(timestamp), platform, group_id, command, result, duration_ms))
+            self.db.execute("INSERT INTO commands VALUES (?, ?, ?, ?, ?, ?, ?)",
+                            (int(timestamp), platform, group_id, command, result, duration_ms, api_ms))
 
     def judgment(self, timestamp, platform, group_id, provider, model, answer, title,
-                 result, settled, duration_ms, usage, price):
+                 result, settled, duration_ms, usage, price, purpose="guess"):
         usage = usage or {}
         price = price or {}
         with self.db:
-            self.db.execute("INSERT INTO judgments VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            self.db.execute("INSERT INTO judgments VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                             (int(timestamp), platform, group_id, provider, model, answer, title, result,
                              settled, duration_ms, usage.get("input_other"), usage.get("input_cached"),
                              usage.get("output"), price.get("amount"), price.get("currency"),
                              price.get("version"), price.get("source"), price.get("tier"),
-                             json.dumps(price["rates"]) if "rates" in price else None))
+                             json.dumps(price["rates"]) if "rates" in price else None, purpose))
 
     @staticmethod
     def filters(days, platform, group, *, rolling=False, hour=None, weekday=None):
@@ -97,8 +109,11 @@ class UsageStats:
             params.append("" if group == "__private__" else group)
         return clause, params
 
-    def judgments(self, days, platform="", group="", model="", result="", page=1, *, hour=None, weekday=None):
+    def judgments(self, days, platform="", group="", model="", result="", page=1, *, hour=None, weekday=None, purpose=""):
         clause, params = self.filters(min(days, 7), platform, group, rolling=True, hour=hour, weekday=weekday)
+        if purpose:
+            clause += " AND purpose = ?"
+            params.append(purpose)
         if model:
             clause += " AND model = ?"
             params.append(model)
@@ -120,7 +135,10 @@ class UsageStats:
         clause, params = self.filters(days, platform, group, hour=hour, weekday=weekday)
         rows = self.db.execute(
             f"""SELECT command, count(*) AS count,
-                       sum(result = 'technical') AS errors, sum(result = 'business') AS business,
+                       sum(result = 'technical') AS errors, sum(result = 'cached') AS cached,
+                       sum(result = 'fallback') AS fallback, sum(result = 'limited') AS limited,
+                       sum(result = 'busy') AS busy, sum(result = 'empty') AS empty,
+                       round(avg(api_ms)) AS api_ms, sum(result = 'business') AS business,
                        max(CASE WHEN position = (95 * total + 99) / 100 THEN duration_ms END) AS p95_ms
                 FROM (
                     SELECT *, row_number() OVER (PARTITION BY command ORDER BY duration_ms) AS position,
@@ -150,17 +168,20 @@ class UsageStats:
         for row in self.db.execute(
             f"""SELECT provider, model, currency, result, settled, amount, count(*) AS count,
                        sum(input_other) AS input_other, sum(input_cached) AS input_cached,
-                       sum(output) AS output, count(output) AS usage_count
-                FROM judgments WHERE {clause} GROUP BY 1, 2, 3, 4, 5, 6
+                       sum(output) AS output, count(output) AS usage_count,
+                       purpose, sum(duration_ms) AS duration_total, count(duration_ms) AS duration_count
+                FROM judgments WHERE {clause} GROUP BY 1, 2, 3, 4, 5, 6, purpose
                 UNION ALL
                 SELECT provider, model, currency, result, settled, amount, sum(count),
-                       sum(input_other), sum(input_cached), sum(output), sum(usage_count)
-                FROM judgment_history WHERE {clause} GROUP BY 1, 2, 3, 4, 5, 6""", params * 2
+                       sum(input_other), sum(input_cached), sum(output), sum(usage_count),
+                       purpose, sum(duration_total), sum(duration_count)
+                FROM judgment_history WHERE {clause} GROUP BY 1, 2, 3, 4, 5, 6, purpose""", params * 2
         ):
-            target = models[row["provider"], row["model"], row["currency"]]
+            target = models[row["provider"], row["model"], row["currency"], row["purpose"]]
             count = row["count"]
-            for key in ("count", "input_other", "input_cached", "output", "usage_count"):
+            for key in ("count", "input_other", "input_cached", "output", "usage_count", "duration_total", "duration_count"):
                 target[key] += row[key] or 0
+            target["failed"] += count * (row["result"] in {"error", "timeout", "invalid", "cancelled"})
             target["settled"] += count * row["settled"]
             target["unsure"] += count * (row["result"] == "unsure")
             target["priced"] += count if row["amount"] is not None else 0
@@ -181,9 +202,10 @@ class UsageStats:
             "hours": [dict(weekday=weekday, hour=hour, count=count) for (weekday, hour), count in hours.items()],
             "days": [dict(day=day, count=count) for day, count in sorted(days_usage.items())],
             "models": [
-                dict(metrics, provider=provider, model=model, currency=currency,
+                dict(metrics, provider=provider, model=model, currency=currency, purpose=purpose,
+                     avg_ms=round(metrics["duration_total"] / metrics["duration_count"]) if metrics["duration_count"] else None,
                      amount=str(metrics["amount"]) if metrics["priced"] else None)
-                for (provider, model, currency), metrics in models.items()
+                for (provider, model, currency, purpose), metrics in models.items()
             ],
             "local_wins": local_wins, "active_groups": len(groups),
             "coverage_start": self.db.execute(

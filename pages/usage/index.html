@@ -46,9 +46,14 @@
       <p class="caption">群调用占比以所选范围内的群聊调用为分母，群排行按调用次数排序。</p>
       <div id="group-ranking" class="scroll"></div>
     </section>
+    <section id="recaps" hidden>
+      <h2>AI 游玩总结</h2>
+      <p class="caption">缓存命中不请求 MintAPI 或模型。API 平均耗时仅统计发起请求的调用。</p>
+      <div id="recap-commands" class="scroll"></div>
+    </section>
     <section>
-      <h2>模型用量与判定收益</h2>
-      <p><a href="judgments.html">查询模型判定记录</a></p>
+      <h2>模型用量与估算费用</h2>
+      <p><a href="judgments.html">查询模型调用记录</a></p>
       <div id="models" class="scroll"></div>
       <details id="pricing-panel">
         <summary>估算价格与来源</summary>

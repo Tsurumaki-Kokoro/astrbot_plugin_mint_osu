@@ -25,6 +25,7 @@ from .player_subscriptions import PlayerSubscriptions
 from .player_features import compare_scores
 from .usage_stats import UsageStats
 from .song_leaderboard import SongLeaderboard
+from .play_summary import PlaySummaries, phrase
 from . import pricing
 from .song_guess import COMMANDS as SONG_GUESS_COMMANDS
 from .song_guess import (
@@ -150,6 +151,12 @@ def command_prefixes(config) -> list[str]:
 
 def normalized_command(event: AstrMessageEvent, config, framework_config) -> str | None:
     text = command_text(event)
+    if config.get("summary_enabled", False):
+        shortcut = phrase(text)
+        if shortcut and all(isinstance(part, (Plain, At)) for part in event.get_messages()):
+            return shortcut
+        if re.match(r"^!(today|week)(?=\s|:|$)", text, re.I):
+            return text[1:]
     def recognized(candidate):
         match = COMMAND_PATTERN.match(candidate)
         return match and (config.get("yumubot_aliases", True) or match[1].lower() not in ALIASES)
@@ -247,6 +254,7 @@ class MintOsuPlugin(Star):
         self._stats = None
         self._stats_cleanup = None
         self._song_board = None
+        self._summaries = PlaySummaries(context, config, self._record_judgment)
         self._song_guess = SongGuess(
             context, self._record_judgment, self._record_local_win, self._record_song_round
         )
@@ -288,12 +296,12 @@ class MintOsuPlugin(Star):
     def _stats_dimensions(event):
         return event.get_platform_id(), str(event.get_group_id() or "")
 
-    def _record_command(self, event, name, result, timestamp, started):
+    def _record_command(self, event, name, result, timestamp, started, api_ms=None):
         if self._stats is None:
             return
         try:
             self._stats.command(timestamp, *self._stats_dimensions(event), name, result,
-                                round((perf_counter() - started) * 1000))
+                                round((perf_counter() - started) * 1000), api_ms)
         except Exception as exc:
             logger.warning(f"Mint command statistics write failed: {type(exc).__name__}")
 
@@ -308,7 +316,7 @@ class MintOsuPlugin(Star):
         self._record_command(event, "local_win", "ok", time(), perf_counter())
 
     def _record_judgment(self, event, timestamp, provider_id, endpoint, model, answer, title,
-                         result, settled, duration_ms, response):
+                         result, settled, duration_ms, response, purpose="guess"):
         if self._stats is None:
             return
         usage = price = None
@@ -320,7 +328,7 @@ class MintOsuPlugin(Star):
             logger.warning(f"Mint judgment pricing unavailable: {type(exc).__name__}")
         try:
             self._stats.judgment(timestamp, *self._stats_dimensions(event), provider_id, model,
-                                 answer, title, result, settled, duration_ms, usage, price)
+                                 answer, title, result, settled, duration_ms, usage, price, purpose)
         except Exception as exc:
             logger.warning(f"Mint judgment statistics write failed: {type(exc).__name__}")
 
@@ -348,7 +356,7 @@ class MintOsuPlugin(Star):
         scope = (days, query.get("platform", ""), query.get("group", ""))
         if with_details:
             data = self._stats.judgments(*scope, query.get("model", ""), query.get("result", ""), page,
-                                         hour=hour, weekday=weekday)
+                                         hour=hour, weekday=weekday, purpose=query.get("purpose", ""))
         else:
             data = self._stats.summary(*scope, hour=hour, weekday=weekday)
             data["pricing"] = {
@@ -384,6 +392,7 @@ class MintOsuPlugin(Star):
         """osu! 小薄绿：资料、成绩、BP 分析、历史、谱面与绑定命令；minthelp 查看用法。"""
         command = None
         command_name = None
+        timings = {}
         result_kind = "ok"
         timestamp, started = time(), perf_counter()
         try:
@@ -397,6 +406,15 @@ class MintOsuPlugin(Star):
             command_name = matched[1].lower() if matched else None
             command, inherited = self._maps.parse(event, text, mentioned_users(event))
             command_name = command.name
+            if command.name in {"today", "week"}:
+                if not self.config.get("summary_enabled", False):
+                    raise ValueError("管理员尚未开启 AI 游玩总结系统。")
+                caller = resolve_identity(event.get_platform_name(), event.get_platform_id(), event.get_sender_id())
+                if self._client is None:
+                    self._client = self._create_client()
+                text, result_kind = await self._summaries.run(event, command, caller, self._client, timings)
+                yield event.plain_result(text)
+                return
             if command.name in SONG_GUESS_COMMANDS:
                 session = group_session(event)
                 if session is None:
@@ -424,6 +442,8 @@ class MintOsuPlugin(Star):
                 except (ValueError, MintAPIError, aiohttp.ClientError, asyncio.TimeoutError) as exc:
                     logger.warning(f"Mint help poster unavailable; using text help: {type(exc).__name__}")
                     help_text = HELP
+                    if self.config.get("summary_enabled", False):
+                        help_text += "\ntoday / week [:模式]：AI 今日或近七日游玩复盘"
                     if self.config.get("yumubot_aliases", True):
                         help_text += "\nyumubot别名系统：" + "、".join(
                             f"{alias}={name}" for alias, name in ALIASES.items()
@@ -466,6 +486,8 @@ class MintOsuPlugin(Star):
                 result = await group_ranking(self._client, command, caller, event)
             else:
                 result = await self._client.request(build_request(command, caller, theme))
+            if command.name in {"bind", "unbind", "mode"}:
+                self._summaries.invalidate(caller)
             context = self._maps.record(event, command, result, inherited)
             if command.name == "previewv":
                 path = save_attachment(event, result, ".mp4")
@@ -523,7 +545,7 @@ class MintOsuPlugin(Star):
             yield event.plain_result("命令处理失败，请管理员检查插件日志。")
         finally:
             if command_name:
-                self._record_command(event, command_name, result_kind, timestamp, started)
+                self._record_command(event, command_name, result_kind, timestamp, started, **timings)
             event.stop_event()
 
     async def _handle_song_guess(self, command, event, session):

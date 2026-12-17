@@ -13,7 +13,9 @@ const shanghaiDate = new Intl.DateTimeFormat("en-CA", {
   timeZone: "Asia/Shanghai", year: "numeric", month: "2-digit", day: "2-digit",
 });
 const weekdays = ["周一", "周二", "周三", "周四", "周五", "周六", "周日"];
+const purposes = { guess: "猜歌", today: "今日复盘", week: "七日复盘" };
 const outcomes = {
+  ok: "生成成功",
   same: "相符", different: "不符", unsure: "无法确认", timeout: "超时",
   error: "请求失败", invalid: "响应无效", cancelled: "已取消",
 };
@@ -132,7 +134,7 @@ function renderMetrics({
   const metrics = [
     ["指令调用", count(total)], ["私聊调用", count(privateCount)], ["活跃群数", count(groups)],
     ["技术失败率", total ? `${decimal.format(errors * 100 / total)}%` : "—"],
-    ["模型判定", count(judged)], ["已知 Token", usageCount ? count(tokens) : "—"],
+    ["模型调用", count(judged)], ["已知 Token", usageCount ? count(tokens) : "—"],
     ["已估算费用", charges || "—", `计价覆盖 ${count(priced)} / ${count(judged)}`],
     ["本地判对结算", count(localWins)], ["模型判对结算", count(settled)],
   ];
@@ -251,9 +253,21 @@ function tokenTotal(item) {
   return (item.input_other ?? 0) + (item.input_cached ?? 0) + (item.output ?? 0);
 }
 
+function renderRecaps(commands) {
+  const rows = commands.filter(item => ["today", "week"].includes(item.command));
+  get("recaps").hidden = !rows.length;
+  table(get("recap-commands"), [
+    column("指令"), ...["请求", "缓存命中", "基础统计降级", "限额", "繁忙", "无样本", "API 平均耗时", "总耗时 P95"].map(name => column(name, true)),
+  ], rows.map(item => [
+    purposes[item.command], count(item.count), count(item.cached), count(item.fallback),
+    count(item.limited), count(item.busy), count(item.empty),
+    item.api_ms == null ? "—" : count(item.api_ms) + " ms", count(item.p95_ms) + " ms",
+  ]));
+}
+
 function renderModels(models) {
   const columns = [
-    column("供应商"), column("模型"), column("判定次数", true), column("Token 覆盖", true),
+    column("用途"), column("供应商"), column("模型"), column("调用", true), column("异常", true), column("平均耗时", true), column("Token 覆盖", true),
     column("普通输入", true), column("缓存命中", true), column("输出", true),
     column("估算费用", true), column("计价覆盖", true), column("无法确认", true),
     column("判对结算", true), column("每次判对结算费用", true),
@@ -261,10 +275,11 @@ function renderModels(models) {
   table(get("models"), columns, models.map((item) => {
     const fraction = item.usage_count ? count : () => "—";
     return [
-      item.provider, item.model, count(item.count), `${count(item.usage_count)} / ${count(item.count)}`,
+      purposes[item.purpose] ?? "猜歌", item.provider, item.model, count(item.count), count(item.failed),
+      item.avg_ms == null ? "—" : count(item.avg_ms) + " ms", `${count(item.usage_count)} / ${count(item.count)}`,
       fraction(item.input_other), fraction(item.input_cached), fraction(item.output),
       money(item.amount, item.currency), `${count(item.priced)} / ${count(item.count)}`,
-      count(item.unsure), count(item.settled),
+      item.purpose === "guess" ? count(item.unsure) : "—", item.purpose === "guess" ? count(item.settled) : "—",
       item.priced === item.count && item.settled && item.amount != null ?
         money(Number(item.amount) / item.settled, item.currency) : "—",
     ];
@@ -321,6 +336,7 @@ function renderSummary(data) {
   renderDaily(days);
   renderCommands(commands);
   renderGroups(groups, data.group_total);
+  renderRecaps(commands);
   renderModels(models);
   renderPricing(data.pricing);
 }
@@ -332,13 +348,13 @@ function renderRecords({ items = [], total = 0, page: current = 1, page_size: si
   });
   const columns = [
     column("时间"), column("群／平台实例"), column("模型"),
-    { name: "玩家答案与标准曲名", className: "answers" },
-    column("判定与结算"), column("耗时", true), column("Token 入／缓存／出", true),
+    { name: "用途或猜歌答案与曲名", className: "answers" },
+    column("结果与结算"), column("耗时", true), column("Token 入／缓存／出", true),
     column("估算费用", true),
   ];
   table(get("records"), columns, items.map((item) => {
     const answer = element("div", null, "answer-pair");
-    answer.append(element("span", item.answer ?? "—"), element("span", item.title ?? "—", "minor"));
+    answer.append(element("span", item.answer ?? purposes[item.purpose] ?? "—"), element("span", item.title ?? "—", "minor"));
     const model = element("div", null, "answer-pair");
     model.append(element("span", item.model ?? "—"), element("span", item.provider ?? "", "minor"));
     const cost = element("div", null, "answer-pair");
@@ -355,7 +371,7 @@ function renderRecords({ items = [], total = 0, page: current = 1, page_size: si
       [item.input_other, item.input_cached, item.output].map(count).join(" / "),
       cost,
     ];
-  }), "最近 7 天内暂无符合筛选条件的判定记录。");
+  }), "最近 7 天内暂无符合筛选条件的调用记录。");
   page = current;
   const pages = Math.max(1, Math.ceil(total / size));
   get("previous").disabled = page <= 1;

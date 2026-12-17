@@ -19,6 +19,12 @@ class Request:
 
 def build_request(command: Command, caller: Identity, theme: str) -> Request:
     name = command.name
+    if name in {"today", "week"}:
+        params = {"platform": caller.platform, "platform_uid": caller.uid,
+                  "period": "today" if name == "today" else "last7days"}
+        if command.mode is not None:
+            params["game_mode"] = command.mode
+        return Request("GET", "/user_info/play_summary", params, image=False)
     if name == "weekly":
         params = {"platform": caller.platform, "platform_uid": command.target_uid or caller.uid}
         if command.mode is not None:
