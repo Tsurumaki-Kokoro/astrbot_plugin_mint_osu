@@ -22,6 +22,7 @@ https://github.com/Tsurumaki-Kokoro/astrbot_plugin_mint_osu
 | --- | --- | --- |
 | `api_base_url` | `http://127.0.0.1:5251` | AstrBot 可访问的 MintAPI 地址；容器内 localhost 指向容器自身 |
 | `api_token` | 空 | 填写 MintAPI 的 `ApiKey` |
+| `yumubot_aliases` | `true` | yumubot别名系统。关闭后仅保留 Mint 原指令，包括 `/sound` |
 | `command_prefixes` | `["/"]` | 命令前缀列表，例如 `["/", "!", "！"]`；全角和半角分别配置，不允许空前缀 |
 | `follow_astrbot_wake` | `true` | 经 AstrBot 唤醒后允许裸命令；私聊是否需要唤醒由 AstrBot 控制 |
 | `theme` | `default` | 资料卡与单条成绩主题，可选 `yaowan`；BP 列表、谱面与分析图使用默认主题 |
@@ -46,7 +47,24 @@ MintAPI 需支持以下接口或参数；升级插件时请同时核对服务端
 
 **快速开始** · `/bind 用户名` → `/statme` → `/bp`
 
-发送 `/minthelp` 查看帮助海报。配置其他前缀后，海报会附一行说明，列出当前可用的命令前缀。海报不可用时，回复完整的文字帮助。
+**yumubot别名系统** 默认开启，别名不区分大小写，参数沿用 Mint 语法。以下别名需手动输入，不占用 QQ 指令面板。
+
+| 别名 | Mint 指令 |
+|---|---|
+| `/bi`、`/help` | 分别对应 `/bind`、`/minthelp` |
+| `/p`、`/pass` | `/pr` |
+| `/r`、`/s` | 分别对应 `/recent`、`/score` |
+| `/b`、`/best` | `/bp` |
+| `/t`、`/todaybest` | `/nb`，默认最近 1 天新增 BP |
+| `/i`、`/info` | 不指定玩家时查询 `/statme`，指定玩家时查询 `/stat` |
+| `/a`、`/audio` | `/sound`，按谱面集 ID 或链接发送预览语音 |
+| `/m`、`/map` | `/beatmap` |
+| `/o`、`/oldavatar` | `/oa`，使用 Mint 名片样式 |
+| `/ra` | `/rating` |
+| `/ba`、`/bestanalysis` | `/analyze` |
+| `/bf`、`/bestfix` | `/fix` |
+
+发送 `/minthelp` 或 `/help` 查看帮助海报。`/p` 等同于 `/pr`，`/r` 等同于 `/recent`。海报不可用时，回复完整的文字帮助。
 
 以下示例使用默认 `/` 前缀，方括号表示可选参数，实际输入时省略方括号。把 `command_prefixes` 设为 `["!", "！"]` 后，可直接发送 `!statme`、`！statme` 或 `!bp 1-10:3`。多个前缀优先匹配最长项，QQ 官方原生命令菜单和指令面板仍使用 `/`。
 
@@ -102,6 +120,7 @@ MintAPI 需支持以下接口或参数；升级插件时请同时核对服务端
 | `/search 关键词 [-p 2] [-c 游标]` | 搜索谱面，每张图最多 5 个谱面集。支持 `artist:...` 等搜索语法，末尾加 `:0`～`:3` 筛选模式，省略时搜索全部模式 |
 | `/preview 谱面ID [-m HD,DT] [-f png]` | 默认自动选取片段生成 GIF，使用 `-f png` 生成静态图 |
 | `/previewv 谱面ID [-m HD,DT] [-s preview] [-d 30]` | 生成 MP4，起点为 `preview` 或非负秒数，时长大于 0 且不超过 60 秒，文件上限 80 MiB |
+| `/sound 谱面集ID` · `/a 谱面集ID` | 发送 osu! 预览语音，也可直接传谱面集链接。启用 `!` 前缀后可用 `!a 12345`，数字取自链接中 `/beatmapsets/` 后的部分 |
 | `/bpm 谱面ID` · `/cover 谱面ID` | 查看 BPM 时间轴或谱面封面 |
 
 单独发送 `https://osu.ppy.sh/beatmapsets/123` 会返回谱面集卡片。发送 `https://osu.ppy.sh/beatmapsets/123#osu/456` 会返回难度 456 的谱面卡片。也可以在发链接时 @机器人。
@@ -187,7 +206,7 @@ AstrBot 管理员在目标 QQ 官方机器人的私聊中发送：
 
 菜单配置在 `qq_menu.json`，指令面板配置在 `qq_panel.json`。面板最多 20 条，完整命令使用 `/minthelp` 查看；有参数的指令需补全参数后发送。修改本地配置后需重新同步。
 
-以下命令未放入面板，可手动输入：`/stat`、`/unbind`、`/beatmapset`、`/search`、`/preview`、`/bpm`、`/cover`、`/mp`、`/rating`、`/mode`、`/oa`、`/scorehistory`；管理命令 `/mintmenu`、`/mintpanel` 也需手动输入。
+以下命令未放入面板，可手动输入：`/p`、`/r`、`/help`、`/sound`、`/a`、`/stat`、`/unbind`、`/beatmapset`、`/search`、`/preview`、`/bpm`、`/cover`、`/mp`、`/rating`、`/mode`、`/oa`、`/scorehistory`；管理命令 `/mintmenu`、`/mintpanel` 也需手动输入。
 
 同步会覆盖该机器人的全局配置，影响所有对应用户。更新前备份至插件数据目录的 `qq_backups/`，更新后核验并报告结果；部分成功会列出已完成操作。管理命令仅支持 QQ 官方适配器私聊，无需重启 AstrBot。
 

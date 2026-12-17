@@ -5,7 +5,16 @@ import shlex
 from urllib.parse import urlsplit
 from dataclasses import dataclass
 
-COMMAND_PATTERN = re.compile(r"^/?(statme|stat|pr|recent|bp|beatmapset|beatmap|bind|unbind|mode|minthelp|nb|fix|analyze|history|scorehistory|score|search|preview|bpm|cover|mp|rating|oa|pp|previewv|rank|top5|mpwatch|weekly|compare|bpwatch|mintmenu|mintpanel|谱面猜歌|猜歌提示|取消猜歌|猜歌榜|猜歌|作答)(?=\s|:|#|$)", re.I)
+ALIASES = {
+    "bi": "bind", "help": "minthelp",
+    "p": "pr", "pass": "pr", "r": "recent", "s": "score",
+    "b": "bp", "best": "bp", "t": "nb", "todaybest": "nb",
+    "i": "stat", "info": "stat", "a": "sound", "audio": "sound",
+    "m": "beatmap", "map": "beatmap", "o": "oa", "oldavatar": "oa",
+    "ra": "rating", "ba": "analyze", "bestanalysis": "analyze",
+    "bf": "fix", "bestfix": "fix",
+}
+COMMAND_PATTERN = re.compile(r"^/?(statme|stat|sound|" + "|".join(ALIASES) + r"|pr|recent|bp|beatmapset|beatmap|bind|unbind|mode|minthelp|nb|fix|analyze|history|scorehistory|score|search|preview|bpm|cover|mp|rating|oa|pp|previewv|rank|top5|mpwatch|weekly|compare|bpwatch|mintmenu|mintpanel|谱面猜歌|猜歌提示|取消猜歌|猜歌榜|猜歌|作答)(?=\s|:|#|$)", re.I)
 MODE_NAMES = {"osu": 0, "std": 0, "standard": 0, "taiko": 1, "catch": 2, "ctb": 2, "fruits": 2, "mania": 3}
 
 
@@ -42,7 +51,8 @@ def parse_command(text: str, mentions: list[str]) -> Command:
     match = COMMAND_PATTERN.match(text)
     if not match:
         raise ValueError("无法识别命令，请使用 minthelp 查看帮助。")
-    name = match[1].lower()
+    token = match[1].lower()
+    name = ALIASES.get(token, token)
     tail = text[match.end():].strip()
     if len(set(mentions)) > 1:
         raise ValueError("一次只能查询一位 @用户。")
@@ -330,6 +340,8 @@ def parse_command(text: str, mentions: list[str]) -> Command:
             tail = tail[:comparison.start()].strip()
         if "#" in tail:
             raise ValueError("对比天数请放在末尾，使用 #非负整数，例如 statme #7:3。")
+        if token in {"i", "info"} and not tail and not target:
+            name = "statme"
         if name == "statme":
             if tail:
                 raise ValueError("请使用 statme [#天数][:模式] 查询自己。")
@@ -354,9 +366,13 @@ def parse_command(text: str, mentions: list[str]) -> Command:
         if not tail:
             raise ValueError("请使用 bind osu!用户名。")
         return Command(name, username=tail)
-    if name in {"beatmap", "beatmapset", "bpm", "cover"}:
+    if name == "sound":
+        link = re.fullmatch(r"https?://osu\.ppy\.sh/beatmapsets/([0-9]+)/?(?:[?#]\S*)?", tail, re.I)
+        if link:
+            tail = link[1]
+    if name in {"beatmap", "beatmapset", "bpm", "cover", "sound"}:
         if not re.fullmatch(r"[0-9]+", tail) or not 0 < int(tail) <= 2147483647:
-            raise ValueError(f"请使用 /{name} {'谱面集ID' if name == 'beatmapset' else '谱面ID'}，ID 必须为正整数。")
+            raise ValueError(f"请使用 /{name} {'谱面集ID' if name in ('beatmapset', 'sound') else '谱面ID'}，ID 必须为正整数。")
         return Command(name, beatmap_id=int(tail))
     if name == "mode":
         value = MODE_NAMES.get(tail.lower())

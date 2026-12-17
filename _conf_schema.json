@@ -7,6 +7,12 @@
     ],
     "hint": "例如 [\"/\", \"!\", \"！\"]。半角与全角分别配置；不能使用空前缀。前缀本身即可触发命令，无需额外唤醒。"
   },
+  "yumubot_aliases": {
+    "description": "yumubot别名系统",
+    "type": "bool",
+    "default": true,
+    "hint": "统一启用 p、r、help、a 等别名。关闭后仍可使用 pr、recent、minthelp、sound 等原指令。"
+  },
   "follow_astrbot_wake": {
     "description": "跟随 AstrBot 唤醒",
     "type": "bool",

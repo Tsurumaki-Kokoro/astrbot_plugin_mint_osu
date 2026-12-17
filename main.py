@@ -1,5 +1,6 @@
 """AstrBot message entry point for MintAPI."""
 import asyncio
+import base64
 import re
 import json
 from time import perf_counter, time
@@ -8,12 +9,12 @@ from .tools import update_qq_menu, update_qq_panels
 import aiohttp
 from astrbot.api import AstrBotConfig, logger
 from astrbot.api.event import AstrMessageEvent, filter
-from astrbot.api.message_components import At, AtAll, Plain, Image, Video
+from astrbot.api.message_components import At, AtAll, Plain, Image, Video, Record
 from astrbot.api.web import json_response, request
 from astrbot.api.star import Context, Star, StarTools, register
 from astrbot.core.star.star import star_map
 
-from .arguments import COMMAND_PATTERN, parse_command
+from .arguments import ALIASES, COMMAND_PATTERN, parse_command
 from .identity import resolve_identity
 from .mint_client import MintAPIError, MintClient
 from .service import Request, build_request, error_message
@@ -27,7 +28,7 @@ from . import pricing
 from .song_guess import COMMANDS as SONG_GUESS_COMMANDS
 from .song_guess import (
     DEFAULT_COOLDOWN_SECONDS, DEFAULT_MODEL_RATE_LIMIT, DEFAULT_WRONG_ANSWER_LIMIT,
-    AnswerCooldown, SongGuess, group_session,
+    AnswerCooldown, SongGuess, download_preview, group_session,
 )
 
 SONG_GUESS_HELP = "群内猜歌：猜歌 [:模式]、谱面猜歌 [:模式]、猜歌提示、作答 歌名、取消猜歌、猜歌榜 [上周]"
@@ -75,6 +76,7 @@ mpwatch 比赛ID或链接：订阅比赛；list：列表；stop 比赛ID或链�
 评分算法：osuplus（默认）、bathbot、flashlight
 bind 用户名、unbind：绑定与解绑
 mode 0～3：默认模式
+sound 谱面集ID或链接：发送预览语音
 minthelp：查看帮助
 QQ 官方适配器不支持比赛与玩家动态订阅主动推送
 资料卡和成绩命令末尾可加 :0～:3。
@@ -147,18 +149,22 @@ def command_prefixes(config) -> list[str]:
 
 def normalized_command(event: AstrMessageEvent, config, framework_config) -> str | None:
     text = command_text(event)
+    def recognized(candidate):
+        match = COMMAND_PATTERN.match(candidate)
+        return match and (config.get("yumubot_aliases", True) or match[1].lower() not in ALIASES)
+
     prefixes = command_prefixes(config)
     for prefix in prefixes:
         if text.startswith(prefix):
             candidate = text[len(prefix):].strip()
             # Strip exactly one prefix; a repeated prefix is not a command.
-            if candidate and not candidate.startswith("/") and COMMAND_PATTERN.match(candidate):
+            if candidate and not candidate.startswith("/") and recognized(candidate):
                 return candidate
             return None
     # QQ official native menus/panels keep their platform-defined slash syntax,
     # including when following AstrBot wake is disabled.
     if text.startswith("/"):
-        if event.get_platform_name().lower() == "qq_official" and COMMAND_PATTERN.match(text):
+        if event.get_platform_name().lower() == "qq_official" and recognized(text):
             return text[1:]
         return None
     if not config.get("follow_astrbot_wake", True) or not event.is_at_or_wake_command:
@@ -174,7 +180,7 @@ def normalized_command(event: AstrMessageEvent, config, framework_config) -> str
             break
     if text.startswith("/"):
         text = text[1:]
-    return text if COMMAND_PATTERN.match(text) else None
+    return text if recognized(text) else None
 
 
 def message_command(event: AstrMessageEvent, config, framework_config) -> str | None:
@@ -400,6 +406,13 @@ class MintOsuPlugin(Star):
             if command.name in {"mintmenu", "mintpanel"}:
                 yield event.plain_result(await self._publish_qq(command.name, event))
                 return
+            if command.name == "sound":
+                async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=15)) as http:
+                    audio = await download_preview(http, command.beatmap_id)
+                if not audio:
+                    raise ValueError("无法获取预览音频，请检查谱面集 ID 或链接。")
+                yield event.chain_result([Record.fromBase64(base64.b64encode(audio).decode("ascii"))])
+                return
             if command.name == "minthelp":
                 try:
                     if self._client is None:
@@ -409,6 +422,10 @@ class MintOsuPlugin(Star):
                 except (ValueError, MintAPIError, aiohttp.ClientError, asyncio.TimeoutError) as exc:
                     logger.warning(f"Mint help poster unavailable; using text help: {type(exc).__name__}")
                     help_text = HELP
+                    if self.config.get("yumubot_aliases", True):
+                        help_text += "\nyumubot别名系统：" + "、".join(
+                            f"{alias}={name}" for alias, name in ALIASES.items()
+                        )
                     if group_session(event):
                         help_text += "\n" + SONG_GUESS_HELP
                     chain = [Plain(help_text)]
@@ -490,7 +507,8 @@ class MintOsuPlugin(Star):
             yield event.plain_result(error_message(command, exc.status, exc.detail, exc.retry_after))
         except (aiohttp.ClientError, asyncio.TimeoutError):
             result_kind = "technical"
-            yield event.plain_result("无法连接 MintAPI 或请求超时，请稍后重试。")
+            service = "osu! 音频服务" if command_name == "sound" else "MintAPI"
+            yield event.plain_result(f"无法连接 {service} 或请求超时，请稍后重试。")
         except asyncio.CancelledError:
             result_kind = "cancelled"
             raise

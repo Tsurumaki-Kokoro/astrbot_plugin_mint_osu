@@ -543,6 +543,36 @@ class HttpTests(unittest.IsolatedAsyncioTestCase):
             await self.client.request(request)
         self.assertEqual(caught.exception.status, 403)
 
+    def test_yumubot_switch(self):
+        config = {"yumubot_aliases": False}
+        for alias in arguments.ALIASES:
+            event = event_for([Plain("/" + alias.upper())])
+            self.assertIsNone(main.normalized_command(event, config, {}))
+            self.assertEqual(main.normalized_command(event, {}, {}), alias.upper())
+        for name in set(arguments.ALIASES.values()):
+            self.assertEqual(main.normalized_command(event_for([Plain("/" + name)]), config, {}), name)
+        for alias, original in [("I #7:3", "statme #7:3"), ("info peppy", "stat peppy"),
+                                ("b 2", "bp 2"), ("s 123", "score 123"), ("bi peppy", "bind peppy"),
+                                ("ba", "analyze"), ("bf", "fix"), ("t", "nb"), ("map 123", "beatmap 123")]:
+            self.assertEqual(arguments.parse_command(alias, []), arguments.parse_command(original, []))
+
+    async def test_aliases_and_preview_audio(self):
+        from unittest.mock import patch
+        plugin = main.MintOsuPlugin(SimpleNamespace(), {"command_prefixes": ["!"]})
+        for short, full in [("p:3", "pr:3"), ("r:1", "recent:1"), ("help", "minthelp")]:
+            text = main.normalized_command(event_for([Plain("!" + short)]), plugin.config, {})
+            self.assertEqual(arguments.parse_command(text, []), arguments.parse_command(full, []))
+        with patch.object(main, "download_preview", return_value=b"audio") as download:
+            for text in ["!sound 123", "!a https://osu.ppy.sh/beatmapsets/123#mania/456"]:
+                results = [r async for r in plugin.handle_command(event_for([Plain(text)]))]
+                self.assertIsInstance(results[0].chain[0], main.Record)
+                self.assertEqual(download.await_args.args[1], 123)
+            download.return_value = None
+            results = [r async for r in plugin.handle_command(event_for([Plain("!a 123")]))]
+            self.assertIn("无法获取预览音频", results[0].chain[0].text)
+        with self.assertRaises(ValueError):
+            arguments.parse_command("sound 0", [])
+
     async def test_custom_prefix_dispatch_and_help_keep_media(self):
         plugin = main.MintOsuPlugin(SimpleNamespace(), {"command_prefixes": ["!", "！", "/"]})
         plugin._client = self.client
