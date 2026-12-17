@@ -10,7 +10,7 @@
   "summary_enabled": {"description": "AI 游玩总结系统", "type": "bool", "default": false, "hint": "启用 !today、!week 和固定中文触发句。向聊天模型发送成绩统计及代表谱面信息。"},
   "summary_provider_id": {"description": "总结模型（留空跟随会话）", "type": "string", "_special": "select_provider", "default": ""},
   "summary_style": {"description": "总结风格", "hint": "所有风格均叠加当前会话生效的 AstrBot 人格。未设置时使用所选风格的默认提示词。「默认」只附加通用复盘要求。", "type": "string", "options": ["默认", "专业分析", "教练模式", "轻松调侃，不攻击玩家", "直截了当"], "default": "默认"},
-  "summary_length": {"description": "总结篇幅", "type": "string", "options": ["简洁", "标准", "详细"], "default": "标准", "hint": "独立于风格。今日目标 100～150、250～400、500～800 字，七日目标 150～250、400～600、800～1200 字。"},
+  "summary_length": {"description": "总结篇幅", "type": "string", "options": ["简洁", "标准", "详细"], "default": "标准", "hint": "独立于风格。今日目标 70～105、175～280、350～560 字，七日目标 105～175、280～420、560～840 字。"},
   "summary_advice": {"description": "提供练习建议", "type": "bool", "default": true},
   "summary_today_minutes": {"description": "今日总结缓存分钟数（0 关闭）", "type": "int", "default": 15},
   "summary_week_minutes": {"description": "七日总结缓存分钟数（0 关闭）", "type": "int", "default": 60},

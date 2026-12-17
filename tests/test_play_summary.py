@@ -126,7 +126,9 @@ class PlaySummaryTests(unittest.IsolatedAsyncioTestCase):
     async def test_length_independent_of_style_and_analysis_projection(self):
         self.data["analysis"] = {"findings": [{"kind": "retry", "evidence": "多次未刷新"}],
                                  "practice": {"runs": [{"map": 1, "bestAcc": {"acc": 98, "end": "private"}}]}}
-        for length, target in summary.LENGTHS.items():
+        expected = {"简洁": ("70～105", "105～175"), "标准": ("175～280", "280～420"), "详细": ("350～560", "560～840")}
+        for length, target in expected.items():
+            self.assertIn(target[0], summary.build_prompt("today", 0, "默认", True, "", length))
             self.config["summary_length"] = length
             result = await self.send("!week")
             args = self.context.llm_generate.await_args.kwargs
