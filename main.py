@@ -14,7 +14,8 @@ from astrbot.api.web import json_response, request
 from astrbot.api.star import Context, Star, StarTools, register
 from astrbot.core.star.star import star_map
 
-from .arguments import ALIASES, COMMAND_PATTERN, parse_command
+from .arguments import ALIASES, COMMAND_PATTERN
+from .beatmap_context import BeatmapContext
 from .identity import resolve_identity
 from .mint_client import MintAPIError, MintClient
 from .service import Request, build_request, error_message
@@ -238,6 +239,7 @@ class MintOsuPlugin(Star):
     def __init__(self, context: Context, config: AstrBotConfig):
         super().__init__(context)
         self.config = config
+        self._maps = BeatmapContext(config)
         command_prefixes(config)
         self._client: MintClient | None = None
         self._watch: Subscriptions | None = None
@@ -393,7 +395,7 @@ class MintOsuPlugin(Star):
                 return
             matched = COMMAND_PATTERN.match(text)
             command_name = matched[1].lower() if matched else None
-            command = parse_command(text, mentioned_users(event))
+            command, inherited = self._maps.parse(event, text, mentioned_users(event))
             command_name = command.name
             if command.name in SONG_GUESS_COMMANDS:
                 session = group_session(event)
@@ -464,6 +466,7 @@ class MintOsuPlugin(Star):
                 result = await group_ranking(self._client, command, caller, event)
             else:
                 result = await self._client.request(build_request(command, caller, theme))
+            self._maps.record(event, command, result, inherited)
             if command.name == "previewv":
                 path = save_attachment(event, result, ".mp4")
                 yield event.chain_result([Video.fromFileSystem(path)])

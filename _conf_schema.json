@@ -7,6 +7,10 @@
     ],
     "hint": "例如 [\"/\", \"!\", \"！\"]。半角与全角分别配置；不能使用空前缀。前缀本身即可触发命令，无需额外唤醒。"
   },
+  "beatmap_context_enabled": {"description": "谱面上下文系统", "type": "bool", "default": true},
+  "beatmap_context_group": {"description": "允许使用群友最近查询的谱面", "type": "bool", "default": true},
+  "beatmap_context_personal_seconds": {"description": "个人谱面记忆时间（秒）", "type": "int", "default": 600},
+  "beatmap_context_group_seconds": {"description": "群聊谱面记忆时间（秒）", "type": "int", "default": 180},
   "yumubot_aliases": {
     "description": "yumubot别名系统",
     "type": "bool",

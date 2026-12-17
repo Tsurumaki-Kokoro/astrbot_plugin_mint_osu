@@ -47,6 +47,14 @@ MintAPI 需支持以下接口或参数；升级插件时请同时核对服务端
 
 **快速开始** · `/bind 用户名` → `/statme` → `/bp`
 
+**谱面上下文系统**（`beatmap_context_enabled`）默认开启，独立于别名。先升级 MintAPI 并确保代理保留 `X-Beatmap-Id`、`X-Beatmapset-Id`、`X-Game-Mode` 响应头。发送 `/pr`、`/recent`、单条 `/bp`、`/score`、`/beatmap`、`/preview` 或 `/previewv` 后，以下命令可以省略 ID。
+
+- `/beatmap`、`/cover`、`/bpm`、`/preview -m DT`、`/previewv` 使用难度 ID。
+- `/score @用户`、`/scorehistory`、`/compare @用户` 还会沿用已知模式，可用 `:3` 等后缀覆盖。
+- `/sound`、`/beatmapset` 使用谱面集 ID。只有谱面集链接时无法推断具体难度。
+
+手动 ID 优先，其次使用当前会话个人记录（`beatmap_context_personal_seconds` 默认 600 秒），再使用群友记录（`beatmap_context_group_seconds` 默认 180 秒，可关闭 `beatmap_context_group`）。缓存重启清空。关闭总开关后需手动输入 ID。
+
 **yumubot别名系统** 默认开启，别名不区分大小写，参数沿用 Mint 语法。以下别名需手动输入，不占用 QQ 指令面板。
 
 | 别名 | Mint 指令 |

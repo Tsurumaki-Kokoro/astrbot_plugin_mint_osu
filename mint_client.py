@@ -47,10 +47,13 @@ class MintClient:
                     return {}
                 if response.status != 200:
                     raise MintAPIError(response.status, data.decode("utf-8", errors="replace"), response.headers.get("Retry-After"))
+                keys = ("X-Page", "X-Page-Count", "X-Total", "X-Next-Cursor",
+                        "X-Beatmap-Id", "X-Beatmapset-Id", "X-Game-Mode")
+                headers = {key: response.headers[key] for key in keys if key in response.headers}
                 if request.video:
                     if response.content_type != "video/mp4" or data[4:8] != b"ftyp":
                         raise MintAPIError(502, "Invalid video response")
-                    return bytes(data)
+                    return ImagePayload(bytes(data), headers)
                 if request.image:
                     detected = None
                     if data.startswith(b"\x89PNG\r\n\x1a\n"):
@@ -63,7 +66,6 @@ class MintClient:
                         detected = "webp"
                     if detected not in request.image_types or response.content_type not in {"image/" + kind for kind in request.image_types}:
                         raise MintAPIError(502, "Invalid image response")
-                    headers = {key: response.headers[key] for key in ("X-Page", "X-Page-Count", "X-Total", "X-Next-Cursor") if key in response.headers}
                     return ImagePayload(bytes(data), headers)
                 import json
                 try:

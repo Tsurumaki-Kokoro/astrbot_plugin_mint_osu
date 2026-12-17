@@ -543,6 +543,36 @@ class HttpTests(unittest.IsolatedAsyncioTestCase):
             await self.client.request(request)
         self.assertEqual(caught.exception.status, 403)
 
+    async def test_map_context(self):
+        from unittest.mock import patch
+        plugin = main.MintOsuPlugin(SimpleNamespace(), {})
+        plugin._client = self.client
+        self.extra_headers = {"X-Beatmap-Id": "456", "X-Beatmapset-Id": "123", "X-Game-Mode": "3"}
+        event = event_for([Plain("/p")])
+        results = [r async for r in plugin.handle_command(event)]
+        self.assertIsInstance(results[0].chain[0], Image)
+        self.extra_headers = {}
+        for text in ["/m", "/s"]:
+            results = [r async for r in plugin.handle_command(event_for([Plain(text)]))]
+            self.assertEqual(self.requests[-1][2]["beatmap_id"], "456")
+        self.assertEqual(self.requests[-1][2]["game_mode"], "3")
+        maps = plugin._maps
+        self.assertEqual(maps.parse(event, "a", [])[0].beatmap_id, 123)
+        self.assertEqual(maps.parse(event, "preview -m DT", [])[0].mods, "DT")
+        self.assertEqual(maps.parse(event, "s:1", [])[0].mode, 1)
+        self.assertEqual(maps.parse(event, "compare", ["101"])[0].beatmap_id, 456)
+        self.assertEqual(maps.parse(event, "m 789", [])[0].beatmap_id, 789)
+        other = event_for([Plain("/m")])
+        other.message_obj.sender.user_id = "101"
+        self.assertEqual(maps.lookup(other).bid, 456)
+        plugin.config["beatmap_context_group"] = False
+        self.assertIsNone(maps.lookup(other))
+        with patch(main.BeatmapContext.__module__ + ".monotonic", return_value=float("inf")):
+            self.assertIsNone(maps.lookup(event))
+        plugin.config["beatmap_context_enabled"] = False
+        with self.assertRaises(ValueError):
+            maps.parse(event, "m", [])
+
     def test_yumubot_switch(self):
         config = {"yumubot_aliases": False}
         for alias in arguments.ALIASES:
