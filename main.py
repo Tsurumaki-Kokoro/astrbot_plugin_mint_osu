@@ -43,7 +43,6 @@ HELP = """osu! 小薄绿 命令：
 oa：自己的名片；oa @用户：单人名片；oa 用户名列表：ZIP，空格用户名加引号
 pp 增加PP [@用户]：增加 PP 所需成绩与 BP 位置
 previewv 谱面ID [-m HD,DT] [-s preview] [-d 30]：视频
-rank:3、top5：当前群已绑定成员的排行榜
 stat 用户名 [#天数] 或 stat @用户 [#天数]：资料卡
 statme [#天数]：自己的资料卡，默认对比当日凌晨
 对比天数超出历史范围时使用最早可用快照
@@ -54,9 +53,6 @@ nb [@用户] [#天数]：新增 BP，默认 1 天
 weekly [@用户] [-w YYYY-MM-DD][:模式]：个人周报，默认上一完整周
 compare [@用户] 谱面ID [-m HD,HR] [-l stable]：与自己对比
 compare 谱面ID 用户A 用户B：两名 osu! 玩家的同图成绩，空格名字加引号
-bpwatch [用户名或@用户][:模式]：订阅本群玩家动态，省略玩家为自己
-bpwatch list [-p 2]：本群订阅；bpwatch stop [用户名或@用户][:模式]、bpwatch stopall：取消
-玩家订阅增删需要群管理员或 AstrBot 管理员；省略模式时订阅 Standard，stop 默认取消玩家全部模式
 fix [@用户]：BP 补 FC 分析
 analyze [@用户]：BP 成绩分析
 history [@用户] [#天数]：PP/排名趋势，默认 30 天
@@ -73,17 +69,21 @@ mp 比赛ID或链接 [-p 2] [-t team-vs] [--trim 2,1]：比赛历史
 rating 比赛ID或链接 [-a bathbot] [-p 2] [-t team-vs] [--trim 2,1]：比赛评分
 省略 -p 或用 -p 0 输出完整长图，使用 -p 1 等正数分页
 先用 -t 筛选队伍类型，再用 --trim 2,1 跳过开头两局和结尾一局
-mpwatch 比赛ID或链接：订阅比赛；list：列表；stop 比赛ID或链接、stopall：停止
-订阅上限与检查间隔由插件配置决定；群内修改需要管理员权限
 评分算法：osuplus（默认）、bathbot、flashlight
 bind 用户名、unbind：绑定与解绑
 mode 0～3：默认模式
 sound 谱面集ID或链接：发送预览语音
 minthelp：查看帮助
-QQ 官方适配器不支持比赛与玩家动态订阅主动推送
 资料卡和成绩命令末尾可加 :0～:3。
 0 osu! · 1 taiko · 2 catch · 3 mania
 例如 statme:3、bp 1-10:3、nb #7:3"""
+
+GROUP_HELP = """rank:3、top5：当前群已绑定成员的排行榜
+bpwatch [用户名或@用户][:模式]：订阅本群玩家动态，省略玩家为自己
+bpwatch list [-p 2]：本群订阅；bpwatch stop [用户名或@用户][:模式]、bpwatch stopall：取消
+玩家订阅增删需要群管理员或 AstrBot 管理员；省略模式时订阅 Standard，stop 默认取消玩家全部模式
+mpwatch 比赛ID或链接：订阅比赛；list：列表；stop 比赛ID或链接、stopall：停止
+订阅上限与检查间隔由插件配置决定；群内修改需要管理员权限"""
 
 
 def command_text(event: AstrMessageEvent) -> str:
@@ -434,14 +434,21 @@ class MintOsuPlugin(Star):
                 yield event.chain_result([Record.fromBase64(base64.b64encode(audio).decode("ascii"))])
                 return
             if command.name == "minthelp":
+                adapter = event.get_platform_name().lower()
+                official = adapter in {"qq_official", "qq_official_webhook"}
+                params = {"variant": "qq_official"} if official else {}
                 try:
                     if self._client is None:
                         self._client = self._create_client()
-                    poster = await self._client.request(Request("GET", "/help/image", {}))
+                    poster = await self._client.request(Request("GET", "/help/image", params))
                     chain = [Image.fromBytes(poster)]
                 except (ValueError, MintAPIError, aiohttp.ClientError, asyncio.TimeoutError) as exc:
                     logger.warning(f"Mint help poster unavailable; using text help: {type(exc).__name__}")
                     help_text = HELP
+                    if official:
+                        help_text += "\nQQ 官方机器人单独保存绑定，首次使用请先发送 /bind 用户名。"
+                    else:
+                        help_text += "\n" + GROUP_HELP
                     if self.config.get("summary_enabled", False):
                         help_text += "\ntoday / week [:模式]：AI 今日或近七日游玩复盘"
                     if self.config.get("yumubot_aliases", True):
@@ -451,7 +458,7 @@ class MintOsuPlugin(Star):
                     if group_session(event):
                         help_text += "\n" + SONG_GUESS_HELP
                     chain = [Plain(help_text)]
-                if event.get_platform_name().lower() == "qq_official" and event.is_private_chat() and event.is_admin():
+                if adapter == "qq_official" and event.is_private_chat() and event.is_admin():
                     chain.append(Plain("管理员：mintmenu 同步私聊菜单；mintpanel 同步私聊和群聊指令面板。"))
                 yield event.chain_result(chain)
                 return

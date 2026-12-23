@@ -242,7 +242,9 @@ AstrBot 管理员在目标 QQ 官方机器人的私聊中发送：
 
 菜单配置在 `qq_menu.json`，指令面板配置在 `qq_panel.json`。面板最多 20 条，完整命令使用 `/minthelp` 查看；有参数的指令需补全参数后发送。修改本地配置后需重新同步。
 
-以下命令未放入面板，可手动输入：`/p`、`/r`、`/help`、`/sound`、`/a`、`/stat`、`/unbind`、`/beatmapset`、`/search`、`/preview`、`/bpm`、`/cover`、`/mp`、`/rating`、`/mode`、`/oa`、`/scorehistory`；管理命令 `/mintmenu`、`/mintpanel` 也需手动输入。
+QQ 官方版的 `/minthelp` 请求 `GET /help/image?variant=qq_official`。请先升级 MintAPI，再更新插件并执行 `/mintpanel`。OneBot 继续使用原版帮助图。官方版图片、文字帮助和面板均不展示群排行（`/rank`、`/top5`）、猜歌及订阅（`/mpwatch`、`/bpwatch`）指令。
+
+以下命令未放入面板，可手动输入：`/p`、`/r`、`/help`、`/sound`、`/a`、`/unbind`、`/beatmapset`、`/search`、`/preview`、`/bpm`、`/cover`、`/oa`、`/scorehistory`；管理命令 `/mintmenu`、`/mintpanel` 也需手动输入。
 
 同步会覆盖该机器人的全局配置，影响所有对应用户。更新前备份至插件数据目录的 `qq_backups/`，更新后核验并报告结果；部分成功会列出已完成操作。管理命令仅支持 QQ 官方适配器私聊，无需重启 AstrBot。
 

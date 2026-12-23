@@ -703,11 +703,16 @@ class HttpTests(unittest.IsolatedAsyncioTestCase):
                 event.is_admin = lambda: True
                 results = [r async for r in plugin.handle_command(event)]
                 self.assertIn("\nstatme ", results[0].chain[0].text)
+                text = results[0].chain[0].text
+                for hidden in ("rank", "top5", "mpwatch", "bpwatch", "猜歌", "订阅"):
+                    self.assertNotIn(hidden, text)
+                self.assertIn("mp 比赛", text)
                 self.assertIn("；mintpanel ", results[0].chain[1].text)
 
     async def test_help_image_keeps_admin_hint_only_in_official_admin_private_chat(self):
         for adapter, group, admin, count in [("qq_official", False, True, 2),
-                ("qq_official", False, False, 1), ("qq_official", True, True, 1), ("aiocqhttp", False, True, 1)]:
+                ("qq_official", False, False, 1), ("qq_official", True, True, 1),
+                ("qq_official_webhook", True, False, 1), ("aiocqhttp", False, True, 1)]:
             plugin = main.MintOsuPlugin(SimpleNamespace(), {})
             plugin._client = self.client
             event = event_for([Plain("/minthelp")], adapter=adapter, group=group)
@@ -715,6 +720,8 @@ class HttpTests(unittest.IsolatedAsyncioTestCase):
             results = [r async for r in plugin.handle_command(event)]
             self.assertIsInstance(results[0].chain[0], Image)
             self.assertEqual(len(results[0].chain), count)
+            expected = {"variant": "qq_official"} if adapter.startswith("qq_official") else {}
+            self.assertEqual(self.requests[-1][2], expected)
 
     async def test_help_and_validation_do_not_require_api(self):
         plugin = main.MintOsuPlugin(SimpleNamespace(), {})

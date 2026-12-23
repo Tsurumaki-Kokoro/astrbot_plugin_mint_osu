@@ -19,19 +19,19 @@ class QQPanelTests(unittest.TestCase):
         panel = json.loads(panels.PAYLOAD_PATH.read_text())
         panels.validate_panel(panel)
         names = {i['name'][1:] for i in panel['items']}
-        self.assertEqual(names, {'minthelp', 'statme', 'mpwatch', 'pr', 'recent', 'bp', 'nb',
+        self.assertEqual(names, {'minthelp', 'statme', 'mp', 'pr', 'recent', 'bp', 'nb',
                                 'fix', 'analyze', 'history', 'score', 'weekly',
-                                'beatmap', 'bind', 'compare', 'bpwatch', 'pp', 'rank', 'top5', 'previewv'})
+                                'beatmap', 'bind', 'compare', 'rating', 'pp', 'stat', 'mode', 'previewv'})
         for item in panel['items']:
             suffix = {'/stat': ' Player Name', '/bind': ' Player Name', '/mode': ' 3',
-                      '/score': ' 123', '/scorehistory': ' 123', '/beatmap': ' 123', '/pp': ' 100', '/previewv': ' 123', '/mpwatch': ' 123', '/compare': ' 123 peppy', '/bpwatch': ' list'}.get(item['name'], '')
+                      '/score': ' 123', '/scorehistory': ' 123', '/beatmap': ' 123', '/pp': ' 100', '/previewv': ' 123', '/mp': ' 123', '/compare': ' 123 peppy', '/rating': ' 123'}.get(item['name'], '')
             self.assertEqual(arguments.parse_command(item['name'] + suffix, []).name, item['name'][1:])
 
     def test_every_command_is_displayed_or_explicitly_documented_as_omitted(self):
         panel = json.loads(panels.PAYLOAD_PATH.read_text())
         shown = {item['name'][1:] for item in panel['items']}
         all_commands = set(arguments.COMMAND_PATTERN.pattern.split('(', 1)[1].split(')', 1)[0].split('|'))
-        omitted = {*arguments.ALIASES, 'today', 'week', 'sound', 'a', 'stat', 'unbind', 'beatmapset', 'search', 'preview', 'bpm', 'cover', 'mp', 'rating', 'mintmenu', 'mintpanel', 'mode', 'oa', 'scorehistory'}
+        omitted = {*arguments.ALIASES, 'today', 'week', 'sound', 'a', 'rank', 'unbind', 'beatmapset', 'search', 'preview', 'bpm', 'cover', 'mpwatch', 'bpwatch', 'mintmenu', 'mintpanel', 'top5', 'oa', 'scorehistory'}
         omitted.update({'猜歌', '谱面猜歌', '猜歌提示', '作答', '取消猜歌', '猜歌榜'})
         self.assertEqual(shown | omitted, all_commands)
         self.assertFalse(shown & omitted)

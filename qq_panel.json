@@ -3,7 +3,7 @@
     {
       "type": "command",
       "name": "/minthelp",
-      "desc": "查看全部命令用法",
+      "desc": "查看 QQ 官方版指令指南",
       "only_admin": false
     },
     {
@@ -80,14 +80,14 @@
     },
     {
       "type": "command",
-      "name": "/rank",
-      "desc": "当前群已绑定用户排名",
+      "name": "/stat",
+      "desc": "查询指定玩家的资料卡",
       "only_admin": false
     },
     {
       "type": "command",
-      "name": "/top5",
-      "desc": "当前群四模式前五",
+      "name": "/mode",
+      "desc": "设置默认模式，输入 0～3",
       "only_admin": false
     },
     {
@@ -98,8 +98,8 @@
     },
     {
       "type": "command",
-      "name": "/mpwatch",
-      "desc": "订阅比赛，list或stop管理",
+      "name": "/mp",
+      "desc": "输入比赛 ID 查看比赛历史",
       "only_admin": false
     },
     {
@@ -116,8 +116,8 @@
     },
     {
       "type": "command",
-      "name": "/bpwatch",
-      "desc": "群玩家订阅，list、stop管理",
+      "name": "/rating",
+      "desc": "输入比赛 ID 查看评分",
       "only_admin": false
     }
   ],
