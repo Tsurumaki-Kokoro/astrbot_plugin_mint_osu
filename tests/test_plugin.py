@@ -50,6 +50,25 @@ def event_for(parts, adapter="aiocqhttp", raw=None, wake=False, group=True):
 
 
 class PrefixTests(unittest.TestCase):
+    def test_match_links_ignore_unrelated_messages(self):
+        link = "https://osu.ppy.sh/mp/123"
+        for text in ("mplink", "看看 " + link, link + " " + link, link + "/foo", link + "abc",
+                     "https://osu.ppy.sh.evil.org/mp/123", "https://osu.ppy.sh@evil.org/mp/123",
+                     "https://osu.ppy.sh/mp/0", "https://osu.ppy.sh/mp/2147483648"):
+            self.assertIsNone(main.message_command(event_for([Plain(text)]), {}, {}), text)
+        self.assertIsNone(main.message_command(event_for([At(qq="200"), Plain(link)]), {}, {}))
+        event = event_for([Plain(link)])
+        event.message_obj.sender.user_id = event.get_self_id()
+        self.assertIsNone(main.message_command(event, {}, {}))
+
+    def test_more_yumu_aliases(self):
+        for alias, command in [("h", "minthelp"), ("ub", "unbind"), ("sm mania", "mode 3"),
+                ("setmode 1", "mode 1"), ("gb 42", "cover 42"), ("getbackground 42", "cover 42"),
+                ("song 42", "sound 42"), ("information", "statme"), ("information peppy", "stat peppy"),
+                ("mra 42", "rating 42"), ("mn 42", "mp 42"), ("matchnow 42", "mp 42"),
+                ("mplink 42", "mp 42"), ("todaybp", "nb"), ("tbp", "nb"), ("bestperformance", "bp")]:
+            self.assertEqual(arguments.parse_command(alias, []), arguments.parse_command(command, []), alias)
+
     def test_beatmap_links_require_a_standalone_official_url(self):
         link = "https://osu.ppy.sh/beatmapsets/123"
         for parts in [
@@ -363,6 +382,8 @@ class HttpTests(unittest.IsolatedAsyncioTestCase):
         plugin._client = self.client
         link = "https://osu.ppy.sh/beatmapsets/123"
         for parts, path, parameter, value in [
+            ([Plain("https://osu.ppy.sh/community/matches/123")], "/multiplayer/history", "mp_id", "123"),
+            ([Plain("https://osu.ppy.sh/mp/123/?x=1#event")], "/multiplayer/history", "mp_id", "123"),
             ([Plain(link)], "/beatmap/beatmapset", "beatmapset_id", "123"),
             ([Plain(link + "#osu/456")], "/beatmap/beatmap", "beatmap_id", "456"),
             ([At(qq="999"), Plain(link + "?x=1#osu/456")], "/beatmap/beatmap", "beatmap_id", "456"),

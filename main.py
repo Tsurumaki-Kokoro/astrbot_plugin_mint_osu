@@ -34,6 +34,10 @@ from .song_guess import (
 )
 
 SONG_GUESS_HELP = "群内猜歌：猜歌 [:模式]、谱面猜歌 [:模式]、猜歌提示、作答 歌名、取消猜歌、猜歌榜 [上周]"
+MATCH_LINK = re.compile(
+    r"(?i:https?://osu\.ppy\.sh)/(?:community/matches|mp)/(?P<match_id>[1-9][0-9]{0,9})/?"
+    r"(?:\?[^\s#]*)?(?:#\S*)?"
+)
 BEATMAPSET_LINK = re.compile(
     r"(?i:https?://osu\.ppy\.sh)/beatmapsets/(?P<set_id>[1-9][0-9]*)/?"
     r"(?:\?[^\s#]*)?(?:#osu/(?P<difficulty_id>[1-9][0-9]*))?"
@@ -64,6 +68,7 @@ preview 谱面ID [-m HD,DT] [-f png]：默认 GIF 预览
 bpm 谱面ID：BPM 时间轴
 cover 谱面ID：谱面封面
 beatmapset 谱面集ID：谱面集信息
+单独发送 osu! 官网比赛链接可查看比赛历史。
 单独发送 osu! 官网谱面集链接可查看谱面集，带 #osu/难度ID 时查看该难度。
 mp 比赛ID或链接 [-p 2] [-t team-vs] [--trim 2,1]：比赛历史
 rating 比赛ID或链接 [-a bathbot] [-p 2] [-t team-vs] [--trim 2,1]：比赛评分
@@ -200,7 +205,8 @@ def message_command(event: AstrMessageEvent, config, framework_config) -> str | 
     if str(event.get_sender_id()) == self_id:
         return None
 
-    link = BEATMAPSET_LINK.fullmatch(command_text(event))
+    text = command_text(event)
+    link = MATCH_LINK.fullmatch(text) or BEATMAPSET_LINK.fullmatch(text)
     if link is None:
         return None
     for component in event.get_messages():
@@ -209,6 +215,10 @@ def message_command(event: AstrMessageEvent, config, framework_config) -> str | 
         if isinstance(component, At) and str(component.qq) == self_id:
             continue
         return None
+
+    if link.re is MATCH_LINK:
+        mid = link["match_id"]
+        return f"mp {mid}" if int(mid) <= 2147483647 else None
 
     difficulty_id = link["difficulty_id"]
     if difficulty_id is not None:
@@ -241,7 +251,7 @@ class SongAnswerFilter(filter.CustomFilter):
         return game.song.matches(command_text(event))
 
 
-@register("astrbot_plugin_mint_osu", "TRANCE", "通过 MintAPI 查询 osu! 资料、成绩与谱面", "1.5.0")
+@register("astrbot_plugin_mint_osu", "TRANCE", "通过 MintAPI 查询 osu! 资料、成绩与谱面", "1.5.1")
 class MintOsuPlugin(Star):
     def __init__(self, context: Context, config: AstrBotConfig):
         super().__init__(context)

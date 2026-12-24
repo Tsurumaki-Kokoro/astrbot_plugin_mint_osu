@@ -6,6 +6,10 @@ from urllib.parse import urlsplit
 from dataclasses import dataclass
 
 ALIASES = {
+    "h": "minthelp", "ub": "unbind", "sm": "mode", "setmode": "mode",
+    "gb": "cover", "getbackground": "cover", "song": "sound", "information": "stat",
+    "mra": "rating", "mn": "mp", "matchnow": "mp", "mplink": "mp",
+    "todaybp": "nb", "tbp": "nb", "bestperformance": "bp",
     "bi": "bind", "help": "minthelp",
     "p": "pr", "pass": "pr", "r": "recent", "s": "score",
     "b": "bp", "best": "bp", "t": "nb", "todaybest": "nb",
@@ -344,7 +348,7 @@ def parse_command(text: str, mentions: list[str]) -> Command:
             tail = tail[:comparison.start()].strip()
         if "#" in tail:
             raise ValueError("对比天数请放在末尾，使用 #非负整数，例如 statme #7:3。")
-        if token in {"i", "info"} and not tail and not target:
+        if token in {"i", "info", "information"} and not tail and not target:
             name = "statme"
         if name == "statme":
             if tail:

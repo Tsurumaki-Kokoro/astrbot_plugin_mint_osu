@@ -96,9 +96,19 @@ MintAPI 需支持以下接口或参数；升级插件时请同时核对服务端
 | `/a`、`/audio` | `/sound`，按谱面集 ID 或链接发送预览语音 |
 | `/m`、`/map` | `/beatmap` |
 | `/o`、`/oldavatar` | `/oa`，使用 Mint 名片样式 |
-| `/ra` | `/rating` |
+| `/h`、`/ub` | 分别对应 `/minthelp`、`/unbind` |
+| `/sm`、`/setmode` | `/mode`，例如 `/sm mania` |
+| `/gb`、`/getbackground` | `/cover`，使用谱面 ID |
+| `/song` | `/sound`，使用谱面集 ID 或链接 |
+| `/information` | 同 `/info` |
+| `/mn`、`/matchnow`、`/mplink` | `/mp`，查询比赛历史 |
+| `/todaybp`、`/tbp` | `/nb` |
+| `/bestperformance` | `/bp` |
+| `/ra`、`/mra` | `/rating` |
 | `/ba`、`/bestanalysis` | `/analyze` |
 | `/bf`、`/bestfix` | `/fix` |
+
+单独发送 `https://osu.ppy.sh/community/matches/123` 或 `https://osu.ppy.sh/mp/123` 会自动查询比赛历史，效果与 `/mp 123` 相同。附带聊天文字或多条链接时不会触发。此功能独立于别名开关。
 
 发送 `/minthelp` 或 `/help` 查看帮助海报。`/p` 等同于 `/pr`，`/r` 等同于 `/recent`。海报不可用时，回复完整的文字帮助。
 
